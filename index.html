@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>せどり販路くらべ — スキャン利益計算</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#2c2c2a" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="販路くらべ" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
+      background: #f5f4f0;
+      color: #2c2c2a;
+      padding-bottom: 80px;
+    }
+
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e8e6e0;
+      padding: 18px 20px 14px;
+    }
+
+    header h1 { font-size: 18px; font-weight: 600; }
+    header p { font-size: 12px; color: #888; margin-top: 4px; }
+
+    main { max-width: 640px; margin: 16px auto; padding: 0 12px; }
+
+    .card {
+      background: #fff;
+      border: 1px solid #e8e6e0;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 10px;
+    }
+
+    /* --- スキャン --- */
+    #reader { width: 100%; border-radius: 8px; overflow: hidden; }
+
+    .scan-row { display: flex; gap: 8px; }
+
+    button.primary {
+      background: #2c2c2a;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 18px;
+      font-size: 14px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    button.primary:active { opacity: 0.8; }
+
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      font-size: 16px;
+      padding: 10px 12px;
+      border: 1px solid #d0cec8;
+      border-radius: 8px;
+      background: #faf9f6;
+      color: #2c2c2a;
+    }
+
+    input:focus { outline: 2px solid #2c2c2a33; }
+
+    .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+    .links a {
+      font-size: 12px;
+      padding: 8px 12px;
+      border: 1px solid #d0cec8;
+      border-radius: 20px;
+      color: #2c2c2a;
+      text-decoration: none;
+      background: #faf9f6;
+    }
+
+    .links a:active { background: #eceae4; }
+
+    .scan-msg { font-size: 12px; color: #a35c00; margin-top: 8px; }
+
+    /* --- 入力 --- */
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .field label {
+      display: block;
+      font-size: 11px;
+      color: #888;
+      margin-bottom: 4px;
+    }
+
+    /* --- 手数料テーブル --- */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+    th {
+      font-size: 11px;
+      font-weight: 600;
+      color: #888;
+      text-align: left;
+      padding: 6px 4px;
+      border-bottom: 1px solid #e8e6e0;
+    }
+
+    td { padding: 7px 4px; border-bottom: 1px solid #f0efe9; }
+
+    td input {
+      width: 64px;
+      font-size: 13px;
+      padding: 5px 6px;
+      text-align: right;
+    }
+
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    tr.best td { background: #f0f6ee; font-weight: 600; }
+
+    .profit-plus { color: #2e7d32; }
+    .profit-minus { color: #c62828; }
+
+    .badge-best {
+      font-size: 10px;
+      background: #2e7d32;
+      color: #fff;
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-left: 4px;
+      white-space: nowrap;
+    }
+
+    /* --- 結果サマリー --- */
+    .summary {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .metric {
+      flex: 1;
+      min-width: 130px;
+      background: #2c2c2a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .metric .v { font-size: 20px; font-weight: 700; }
+    .metric .l { font-size: 10px; color: #cfcdc7; margin-top: 3px; }
+
+    .note { font-size: 11px; color: #999; margin-top: 10px; line-height: 1.6; }
+
+    /* --- 履歴 --- */
+    .hist-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid #f0efe9;
+      font-size: 13px;
+      gap: 8px;
+    }
+
+    .hist-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hist-item .sub { font-size: 11px; color: #999; }
+    .hist-item .del { border: none; background: none; color: #bbb; cursor: pointer; font-size: 14px; }
+
+    .save-row { display: flex; gap: 8px; margin-top: 12px; }
+    .save-row input { flex: 1; }
+
+    .empty { font-size: 12px; color: #aaa; text-align: center; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>せどり販路くらべ</h1>
+    <p>スキャン → 相場チェック → どこで売ると一番儲かるかを1画面で</p>
+  </header>
+
+  <main>
+    <!-- スキャン -->
+    <div class="card">
+      <h2>1. 商品バーコード(JAN)</h2>
+      <div id="reader" style="display:none;"></div>
+      <div class="scan-row">
+        <input type="text" id="jan" inputmode="numeric" placeholder="バーコードをスキャン or 手入力" />
+        <button class="primary" id="scanBtn">📷 スキャン</button>
+      </div>
+      <div class="scan-msg" id="scanMsg"></div>
+      <div class="links" id="links" style="display:none;">
+        <a id="lnkAmazon" target="_blank" rel="noopener">Amazonで相場</a>
+        <a id="lnkKeepa" target="_blank" rel="noopener">Keepaで推移</a>
+        <a id="lnkMercari" target="_blank" rel="noopener">メルカリ売切れ相場</a>
+        <a id="lnkYahoo" target="_blank" rel="noopener">ヤフオク落札相場</a>
+      </div>
+    </div>
+
+    <!-- 入力 -->
+    <div class="card">
+      <h2>2. 価格を入力</h2>
+      <div class="grid2">
+        <div class="field">
+          <label>仕入れ値(円・税込)</label>
+          <input type="number" id="cost" inputmode="numeric" placeholder="1000" />
+        </div>
+        <div class="field">
+          <label>想定売値(円)</label>
+          <input type="number" id="price" inputmode="numeric" placeholder="2980" />
+        </div>
+        <div class="field">
+          <label>売れるまでの想定日数</label>
+          <input type="number" id="days" inputmode="numeric" value="30" />
+        </div>
+        <div class="field">
+          <label>目標利益(円)※損益分岐用</label>
+          <input type="number" id="target" inputmode="numeric" value="0" />
+        </div>
+      </div>
+    </div>
+
+    <!-- 販路比較 -->
+    <div class="card">
+      <h2>3. 販路比較(手数料は編集できます)</h2>
+      <table id="cmp">
+        <thead>
+          <tr><th>販路</th><th>手数料%</th><th>送料等(円)</th><th style="text-align:right">利益</th><th style="text-align:right">利益率</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+
+      <div class="summary" id="summary" style="display:none;">
+        <div class="metric"><div class="v" id="mBest">—</div><div class="l">最有利販路の利益</div></div>
+        <div class="metric"><div class="v" id="mMonthly">—</div><div class="l">月利換算(資金効率)</div></div>
+        <div class="metric"><div class="v" id="mBreakeven">—</div><div class="l">損益分岐仕入れ値</div></div>
+      </div>
+
+      <div class="save-row" id="saveRow" style="display:none;">
+        <input type="text" id="pname" placeholder="商品名メモ(任意)" />
+        <button class="primary" id="saveBtn">保存</button>
+      </div>
+
+      <p class="note">
+        手数料%・送料はカテゴリやサイズで変わるため目安です(タップで編集可・端末に記憶されます)。<br>
+        月利換算 = 利益 ÷ 仕入れ値 ÷ 想定日数 × 30。同じ利益率でも回転が速いほど資金効率は上がります。
+      </p>
+    </div>
+
+    <!-- 履歴 -->
+    <div class="card">
+      <h2>リサーチ履歴(この端末のみに保存)</h2>
+      <div id="hist"><div class="empty">保存した商品がここに並びます</div></div>
+    </div>
+  </main>
+
+  <script>
+    // ---------- 販路定義(手数料はユーザー編集可・localStorageに保存) ----------
+    const DEFAULT_CHANNELS = [
+      { id: 'fba',     name: 'Amazon FBA',   fee: 10, fix: 450 },
+      { id: 'amz',     name: 'Amazon自己発送', fee: 10, fix: 750 },
+      { id: 'mercari', name: 'メルカリ',       fee: 10, fix: 210 },
+      { id: 'yahoo',   name: 'ヤフオク',       fee: 10, fix: 210 },
+      { id: 'rakuma',  name: 'ラクマ',         fee: 10, fix: 210 }
+    ];
+
+    let channels = JSON.parse(localStorage.getItem('channels') || 'null') || DEFAULT_CHANNELS;
+
+    const $ = id => document.getElementById(id);
+    const yen = n => '¥' + Math.round(n).toLocaleString();
+
+    // ---------- 計算 ----------
+    function calc() {
+      const cost = parseFloat($('cost').value);
+      const price = parseFloat($('price').value);
+      const days = parseFloat($('days').value) || 30;
+      const target = parseFloat($('target').value) || 0;
+
+      const tbody = $('cmp').querySelector('tbody');
+      const hasPrices = !isNaN(cost) && !isNaN(price) && price > 0;
+
+      const rows = channels.map(ch => {
+        const profit = hasPrices ? price * (1 - ch.fee / 100) - ch.fix - cost : null;
+        return { ch, profit };
+      });
+
+      const best = hasPrices ? rows.reduce((a, b) => (b.profit > a.profit ? b : a)) : null;
+
+      tbody.innerHTML = rows.map(({ ch, profit }) => {
+        const isBest = best && ch.id === best.ch.id;
+        const pCls = profit === null ? '' : profit >= 0 ? 'profit-plus' : 'profit-minus';
+        const rate = profit !== null && price > 0 ? (profit / price * 100).toFixed(1) + '%' : '—';
+        return `<tr class="${isBest ? 'best' : ''}">
+          <td>${ch.name}${isBest ? '<span class="badge-best">最有利</span>' : ''}</td>
+          <td><input type="number" step="0.1" value="${ch.fee}" data-id="${ch.id}" data-k="fee" /></td>
+          <td><input type="number" value="${ch.fix}" data-id="${ch.id}" data-k="fix" /></td>
+          <td class="num ${pCls}">${profit === null ? '—' : yen(profit)}</td>
+          <td class="num">${rate}</td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const ch = channels.find(c => c.id === inp.dataset.id);
+          ch[inp.dataset.k] = parseFloat(inp.value) || 0;
+          localStorage.setItem('channels', JSON.stringify(channels));
+          calc();
+        });
+      });
+
+      if (hasPrices && best) {
+        $('summary').style.display = 'flex';
+        $('saveRow').style.display = 'flex';
+        const p = best.profit;
+        $('mBest').textContent = yen(p);
+        $('mBest').style.color = p >= 0 ? '#a5d6a7' : '#ef9a9a';
+
+        // 月利換算(資金効率): 利益÷仕入れ値÷日数×30
+        if (cost > 0 && days > 0) {
+          const monthly = p / cost / days * 30 * 100;
+          $('mMonthly').textContent = monthly.toFixed(1) + '%';
+        } else {
+          $('mMonthly').textContent = '—';
+        }
+
+        // 損益分岐仕入れ値: 最有利販路で目標利益を確保できる上限仕入れ値
+        const be = price * (1 - best.ch.fee / 100) - best.ch.fix - target;
+        $('mBreakeven').textContent = be > 0 ? yen(be) : '仕入NG';
+      } else {
+        $('summary').style.display = 'none';
+        $('saveRow').style.display = 'none';
+      }
+    }
+
+    ['cost', 'price', 'days', 'target'].forEach(id => $(id).addEventListener('input', calc));
+
+    // ---------- 相場リンク ----------
+    function updateLinks() {
+      const jan = $('jan').value.trim();
+      if (!jan) { $('links').style.display = 'none'; return; }
+      const q = encodeURIComponent(jan);
+      $('lnkAmazon').href = `https://www.amazon.co.jp/s?k=${q}`;
+      $('lnkKeepa').href = `https://keepa.com/#!search/5-${q}`;
+      $('lnkMercari').href = `https://jp.mercari.com/search?keyword=${q}&status=sold_out`;
+      $('lnkYahoo').href = `https://auctions.yahoo.co.jp/closedsearch/closedsearch?p=${q}`;
+      $('links').style.display = 'flex';
+    }
+    $('jan').addEventListener('input', updateLinks);
+
+    // ---------- バーコードスキャン ----------
+    let scanner = null;
+    $('scanBtn').addEventListener('click', async () => {
+      const readerEl = $('reader');
+      if (scanner) {  // 停止
+        await scanner.stop().catch(() => {});
+        scanner = null;
+        readerEl.style.display = 'none';
+        $('scanBtn').textContent = '📷 スキャン';
+        return;
+      }
+      if (typeof Html5Qrcode === 'undefined') {
+        $('scanMsg').textContent = 'スキャン機能の読み込みに失敗しました。JANコードを手入力してください。';
+        return;
+      }
+      $('scanMsg').textContent = '';
+      readerEl.style.display = 'block';
+      $('scanBtn').textContent = '⏹ 停止';
+      scanner = new Html5Qrcode('reader');
+      try {
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 250, height: 120 } },
+          text => {
+            if (/^\d{8,13}$/.test(text)) {
+              $('jan').value = text;
+              updateLinks();
+              if (navigator.vibrate) navigator.vibrate(80);
+              scanner.stop().catch(() => {});
+              scanner = null;
+              readerEl.style.display = 'none';
+              $('scanBtn').textContent = '📷 スキャン';
+            }
+          },
+          () => {}
+        );
+      } catch (e) {
+        readerEl.style.display = 'none';
+        $('scanBtn').textContent = '📷 スキャン';
+        scanner = null;
+        $('scanMsg').textContent = 'カメラを起動できません(権限を確認してください)。JANコードを手入力してもOKです。';
+      }
+    });
+
+    // ---------- 履歴 ----------
+    function renderHist() {
+      const hist = JSON.parse(localStorage.getItem('hist') || '[]');
+      $('hist').innerHTML = hist.length === 0
+        ? '<div class="empty">保存した商品がここに並びます</div>'
+        : hist.map((h, i) => `<div class="hist-item">
+            <div class="name">${h.name || h.jan || '(名称なし)'}<div class="sub">${h.channel} / 仕入${yen(h.cost)} → 売${yen(h.price)}</div></div>
+            <div style="text-align:right">
+              <span class="${h.profit >= 0 ? 'profit-plus' : 'profit-minus'}">${yen(h.profit)}</span>
+              <div class="sub">月利換算 ${h.monthly}%</div>
+            </div>
+            <button class="del" data-i="${i}">✕</button>
+          </div>`).join('');
+      $('hist').querySelectorAll('.del').forEach(b => b.addEventListener('click', () => {
+        const arr = JSON.parse(localStorage.getItem('hist') || '[]');
+        arr.splice(parseInt(b.dataset.i), 1);
+        localStorage.setItem('hist', JSON.stringify(arr));
+        renderHist();
+      }));
+    }
+
+    $('saveBtn').addEventListener('click', () => {
+      const cost = parseFloat($('cost').value);
+      const price = parseFloat($('price').value);
+      const days = parseFloat($('days').value) || 30;
+      const rows = channels.map(ch => ({ ch, profit: price * (1 - ch.fee / 100) - ch.fix - cost }));
+      const best = rows.reduce((a, b) => (b.profit > a.profit ? b : a));
+      const hist = JSON.parse(localStorage.getItem('hist') || '[]');
+      hist.unshift({
+        name: $('pname').value.trim(),
+        jan: $('jan').value.trim(),
+        cost, price,
+        channel: best.ch.name,
+        profit: Math.round(best.profit),
+        monthly: cost > 0 ? (best.profit / cost / days * 30 * 100).toFixed(1) : '—'
+      });
+      localStorage.setItem('hist', JSON.stringify(hist.slice(0, 100)));
+      $('pname').value = '';
+      renderHist();
+    });
+
+    calc();
+    renderHist();
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
