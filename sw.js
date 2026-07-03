@@ -1,4 +1,4 @@
-const CACHE = 'sedori-scan-v1';
+const CACHE = 'sedori-scan-v2';
 const ASSETS = [
   './',
   './index.html',

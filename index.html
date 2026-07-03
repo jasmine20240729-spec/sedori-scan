@@ -18,7 +18,7 @@
       font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
       background: #f5f4f0;
       color: #2c2c2a;
-      padding-bottom: 80px;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
 
     header {
@@ -142,26 +142,41 @@
       white-space: nowrap;
     }
 
-    /* --- 結果サマリー --- */
-    .summary {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 12px;
-    }
-
-    .metric {
-      flex: 1;
-      min-width: 130px;
+    /* --- 画面下固定の結果バー --- */
+    #stickyBar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
       background: #2c2c2a;
       color: #fff;
-      border-radius: 8px;
-      padding: 12px;
-      text-align: center;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      z-index: 50;
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.15);
     }
 
-    .metric .v { font-size: 20px; font-weight: 700; }
-    .metric .l { font-size: 10px; color: #cfcdc7; margin-top: 3px; }
+    .sb-metric { flex: 1; text-align: center; min-width: 0; }
+    .sb-metric.main { flex: 1.4; }
+    .sb-v { font-size: 16px; font-weight: 700; white-space: nowrap; }
+    .sb-metric.main .sb-v { font-size: 20px; color: #ffd54f; }
+    .sb-l { font-size: 9px; color: #cfcdc7; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    #nextBtn {
+      background: #f5f4f0;
+      color: #2c2c2a;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    #nextBtn:active { opacity: 0.8; }
 
     .note { font-size: 11px; color: #999; margin-top: 10px; line-height: 1.6; }
 
@@ -249,12 +264,6 @@
         <tbody></tbody>
       </table>
 
-      <div class="summary" id="summary" style="display:none;">
-        <div class="metric"><div class="v" id="mBest">—</div><div class="l">最有利販路の利益</div></div>
-        <div class="metric"><div class="v" id="mMonthly">—</div><div class="l">月利換算(理論値)※注記参照</div></div>
-        <div class="metric"><div class="v" id="mBreakeven">—</div><div class="l">損益分岐仕入れ値</div></div>
-      </div>
-
       <div class="save-row" id="saveRow" style="display:none;">
         <input type="text" id="pname" placeholder="商品名メモ(任意)" />
         <button class="primary" id="saveBtn">保存</button>
@@ -274,6 +283,14 @@
       <div id="hist"><div class="empty">保存した商品がここに並びます</div></div>
     </div>
   </main>
+
+  <!-- 画面下固定: 入力しながら常に結果が見える -->
+  <div id="stickyBar">
+    <div class="sb-metric main"><div class="sb-v" id="sbBreakeven">—</div><div class="sb-l">損益分岐仕入れ値(これ以下なら買い)</div></div>
+    <div class="sb-metric"><div class="sb-v" id="sbProfit">—</div><div class="sb-l" id="sbProfitL">利益</div></div>
+    <div class="sb-metric"><div class="sb-v" id="sbMonthly">—</div><div class="sb-l">月利換算</div></div>
+    <button id="nextBtn">次の<br>商品</button>
+  </div>
 
   <script>
     // ---------- 販路定義(手数料はユーザー編集可・localStorageに保存) ----------
@@ -329,31 +346,53 @@
         });
       });
 
+      // --- 画面下の固定バー ---
+      // 損益分岐は売値さえあれば出せる(店頭では値札と見比べるだけでOK)
+      if (!isNaN(price) && price > 0) {
+        // 手取り最大の販路 = 利益最大の販路(仕入れ値は全販路共通のため)
+        const bestNet = channels.reduce((a, b) =>
+          (price * (1 - b.fee / 100) - b.fix) > (price * (1 - a.fee / 100) - a.fix) ? b : a);
+        const net = price * (1 - bestNet.fee / 100) - bestNet.fix;
+        const be = net - target;
+        $('sbBreakeven').textContent = be > 0 ? yen(be) : '仕入NG';
+      } else {
+        $('sbBreakeven').textContent = '—';
+      }
+
       if (hasPrices && best) {
-        $('summary').style.display = 'flex';
         $('saveRow').style.display = 'flex';
         const p = best.profit;
-        $('mBest').textContent = yen(p);
-        $('mBest').style.color = p >= 0 ? '#a5d6a7' : '#ef9a9a';
-
-        // 月利換算(資金効率): 利益÷仕入れ値÷日数×30
-        if (cost > 0 && days > 0) {
-          const monthly = p / cost / days * 30 * 100;
-          $('mMonthly').textContent = monthly.toFixed(1) + '%';
-        } else {
-          $('mMonthly').textContent = '—';
-        }
-
-        // 損益分岐仕入れ値: 最有利販路で目標利益を確保できる上限仕入れ値
-        const be = price * (1 - best.ch.fee / 100) - best.ch.fix - target;
-        $('mBreakeven').textContent = be > 0 ? yen(be) : '仕入NG';
+        $('sbProfit').textContent = yen(p);
+        $('sbProfit').style.color = p >= 0 ? '#a5d6a7' : '#ef9a9a';
+        $('sbProfitL').textContent = '利益(' + best.ch.name + ')';
+        $('sbMonthly').textContent = (cost > 0 && days > 0)
+          ? (p / cost / days * 30 * 100).toFixed(1) + '%' : '—';
       } else {
-        $('summary').style.display = 'none';
         $('saveRow').style.display = 'none';
+        $('sbProfit').textContent = '—';
+        $('sbProfit').style.color = '';
+        $('sbProfitL').textContent = '利益(仕入れ値を入力)';
+        $('sbMonthly').textContent = '—';
       }
     }
 
-    ['cost', 'price', 'days', 'target'].forEach(id => $(id).addEventListener('input', calc));
+    // 想定日数・目標利益は前回値を記憶(毎日使う人の設定を保持)
+    const prefs = JSON.parse(localStorage.getItem('prefs') || '{}');
+    if (prefs.days != null) $('days').value = prefs.days;
+    if (prefs.target != null) $('target').value = prefs.target;
+
+    ['cost', 'price', 'days', 'target'].forEach(id => $(id).addEventListener('input', () => {
+      localStorage.setItem('prefs', JSON.stringify({ days: $('days').value, target: $('target').value }));
+      calc();
+    }));
+
+    // 次の商品: 商品固有の入力だけクリア(日数・目標利益・手数料設定は保持)
+    $('nextBtn').addEventListener('click', () => {
+      ['jan', 'cost', 'price', 'pname'].forEach(id => $(id).value = '');
+      updateLinks();
+      calc();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
 
     $('daysHelp').addEventListener('click', e => {
       e.preventDefault();
@@ -376,6 +415,21 @@
 
     // ---------- バーコードスキャン ----------
     let scanner = null;
+    let audioCtx = null;
+
+    function beep() {
+      try {
+        if (!audioCtx) return;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.value = 1320;
+        g.gain.value = 0.15;
+        o.connect(g).connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + 0.12);
+      } catch (e) {}
+    }
+
     $('scanBtn').addEventListener('click', async () => {
       const readerEl = $('reader');
       if (scanner) {  // 停止
@@ -389,6 +443,11 @@
         $('scanMsg').textContent = 'スキャン機能の読み込みに失敗しました。JANコードを手入力してください。';
         return;
       }
+      // ボタンタップ(ユーザー操作)のタイミングで音声を有効化
+      if (!audioCtx) {
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
       $('scanMsg').textContent = '';
       readerEl.style.display = 'block';
       $('scanBtn').textContent = '⏹ 停止';
@@ -401,6 +460,7 @@
             if (/^\d{8,13}$/.test(text)) {
               $('jan').value = text;
               updateLinks();
+              beep();
               if (navigator.vibrate) navigator.vibrate(80);
               scanner.stop().catch(() => {});
               scanner = null;
